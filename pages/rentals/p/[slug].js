@@ -2,8 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
-import { nanoid } from 'nanoid';
-import { addDoc, collection, Timestamp } from 'firebase/firestore';
+import { createPollRequest } from '@/lib/polls/client';
 import { format } from 'date-fns';
 import RentalBrandFrame from '@/components/RentalBrandFrame';
 import RentalPropertyHero from '@/components/RentalPropertyHero';
@@ -191,23 +190,15 @@ export default function RentalsPropertyPage({ property }) {
       try {
         const now = new Date();
         const formattedDates = orderedDates.map((date) => date.toISOString());
-        const deadlineTimestamp = Timestamp.fromDate(
-          new Date(now.getTime() + deadlineHours * 60 * 60 * 1000)
-        );
-
-        const editToken = nanoid(32);
         const pollData = {
           organiserFirstName: organiserName.trim(),
-          organiserLastName: '',
           organiserEmail: organiserEmail.trim(),
           organiserPlanType: 'rental',
           organiserUnlocked: true,
           eventTitle: eventTitle.trim(),
           location: property?.locationText || property?.propertyName || 'Trip',
           dates: formattedDates,
-          createdAt: Timestamp.now(),
-          deadline: deadlineTimestamp,
-          editToken,
+          deadlineHours,
           entrySource: property?.slug ? `rental:${property.slug}` : 'rental-page',
           eventType: 'holiday',
           eventOptions: { proposedDuration },
@@ -216,16 +207,10 @@ export default function RentalsPropertyPage({ property }) {
           rentalsOwnerId: property?.ownerId || null,
           propertyName: property?.propertyName || null,
           organiserNotes: organiserNotes.trim(),
-          shareStatus: 'not_shared',
-          shareCount: 0,
-          firstSharedAt: null,
-          lastSharedAt: null,
-          lastSharePlatform: null,
-          shareReminderCount: 0,
-          lastShareReminderSentAt: null,
         };
 
-        const docRef = await addDoc(collection(db, 'polls'), pollData);
+        const { pollId } = await createPollRequest(pollData);
+        const docRef = { id: pollId };
         logEventIfAvailable('rentals_trip_poll_created', {
           propertySlug: property?.slug,
           pollId: docRef.id,

@@ -9,7 +9,7 @@ async function create(status, overrides = {}) {
   const source = fs.readFileSync(join(__dirname, '../components/EventBuilder/EventBuilder.js'), 'utf8');
   const start = source.indexOf('  const handleFinalSubmit =');
   const end = source.indexOf('\n  }, [', start);
-  const context = vm.createContext({ console, Date, performance: { now: () => 1 }, useCallback: cb => cb,
+  const context = vm.createContext({ console, Date, alert() {}, performance: { now: () => 1 }, useCallback: cb => cb,
     isFinalStep: true, handleNextStep() {}, ensureDetailsValid: () => true, ensureDatesSelected: () => true, ensureTripWindowComplete: () => true,
     effectiveGatingEnabled: true, freePollLimit: 1, freeDateLimit: 9, isPro: false,
     creationAttempt: { current: false }, loadOrganiserStatus: async () => status, openUpgradeModal: reason => upgrades.push(reason),
@@ -17,7 +17,7 @@ async function create(status, overrides = {}) {
     isSubmitting: false, setIsSubmitting() {}, email: 'audit@example.com', firstName: 'Audit', title: 'Isolated test', location: 'Test location', notes: '',
     normalizeEmail: s => s.trim().toLowerCase(), organiserStatus: { planType: 'free' }, isUnlocked: false,
     deadlineHours: 168, holidayDuration: '2_nights', nanoid: () => 'test-token', Timestamp: { now: () => 1, fromDate: d => d }, entrySource: 'test', partnerPrefill: null,
-    db: {}, collection() {}, addDoc: async (_, data) => { polls.push(data); return { id: 'test123' }; }, saveStoredEvent() {}, resetFormAfterCreation() {},
+    createPollRequest: async (data) => { polls.push(data); return { pollId: 'test123', editToken: 'test-token' }; }, saveStoredEvent() {}, resetFormAfterCreation() {},
     onSubmit: undefined, fetch: async () => ({ ok: true, json: async () => ({}) }), setOrganiserStatus() {},
     router: { replace: async route => routes.push(route) }, setTimeout() {}, logEventIfAvailable() {},
     ...overrides,
@@ -30,7 +30,7 @@ test('first free trip is created and goes to organiser onboarding with chosen vo
   const { polls, upgrades, routes } = await create({ planType: 'free', pollsCreatedCount: 0 });
   assert.equal(polls.length, 1); assert.equal(upgrades.length, 0);
   assert.equal(polls[0].eventType, 'holiday');
-  assert.ok(polls[0].deadline.getTime() > Date.now() + 167 * 3600000);
+  assert.equal(polls[0].deadlineHours, 168);
   assert.equal(routes[0], '/trip/test123?onboarding=1&returnTo=share');
 });
 test('returning free organiser sees explicit poll-limit gate before any record is written', async () => {
@@ -52,6 +52,6 @@ test('general and meal polls keep a full week when their first option is today',
       eventType, mealTimesPerDate: {}, globalMeals: ['lunch', 'dinner'],
     });
     assert.equal(polls.length, 1);
-    assert.ok(polls[0].deadline.getTime() > Date.now() + 167 * 3600000);
+    assert.equal(polls[0].deadlineHours, 168);
   }
 });

@@ -16,15 +16,58 @@ service cloud.firestore {
         && hasRentalsOwnerRecord();
     }
 
-    match /polls/{pollId} {
-      allow read, write: if true;
+    function isBoundedString(value, max) {
+      return value is string && value.size() > 0 && value.size() <= max;
+    }
 
-      match /suggestions/{suggestionId} {
-        allow read, write: if true;
-      }
+    function isOptionalBoundedString(data, field, max) {
+      return !(field in data) || (data[field] is string && data[field].size() <= max);
+    }
+
+    function isValidVoteId(voteId) {
+      return voteId.size() >= 5
+        && voteId.size() <= 254
+        && voteId.matches('.*@.*[.].*');
+    }
+
+    function isValidVoteWrite(voteId) {
+      let data = request.resource.data;
+      return isValidVoteId(voteId)
+        && data.keys().hasAll(['name', 'email'])
+        && isBoundedString(data.name, 80)
+        && isBoundedString(data.email, 254)
+        && data.email.lower() == voteId
+        && isOptionalBoundedString(data, 'displayName', 80)
+        && isOptionalBoundedString(data, 'message', 1000)
+        && isOptionalBoundedString(data, 'eventType', 20)
+        && (!('votes' in data) || data.votes is map)
+        && (!('mealPreferences' in data) || data.mealPreferences is map || data.mealPreferences == null)
+        && (!('holidayPreferences' in data) || data.holidayPreferences is map || data.holidayPreferences == null)
+        && (!('holidayChoices' in data) || (data.holidayChoices is list && data.holidayChoices.size() <= 30))
+        && (!('history' in data) || (data.history is list && data.history.size() <= 50));
+    }
+
+    // Polls are created, listed, updated and deleted only through the Admin SDK.
+    // Knowing a poll id is not enough to read the organiser edit token from the client.
+    match /polls/{pollId} {
+      allow read, write: if false;
 
       match /votes/{voteId} {
-        allow read, write: if true;
+        allow get, list: if true;
+        allow create, update: if isValidVoteWrite(voteId);
+        allow delete: if false;
+      }
+
+      match /suggestions/{suggestionId} {
+        allow read, write: if false;
+      }
+
+      match /reviewTokens/{tokenId} {
+        allow read, write: if false;
+      }
+
+      match /{document=**} {
+        allow read, write: if false;
       }
     }
 
@@ -55,6 +98,10 @@ service cloud.firestore {
     match /rentalsEvents/{eventId} {
       allow create: if hasRentalsOwnerRecord();
       allow read, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

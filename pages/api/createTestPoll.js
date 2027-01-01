@@ -1,11 +1,13 @@
 // pages/api/createTestPoll.js
-import { db } from '@/lib/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { v4 as uuidv4 } from 'uuid';
+import { db } from '@/lib/firebaseAdmin';
+import { nanoid } from 'nanoid';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Method Not Allowed' });
+  }
+  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+    return res.status(401).json({ message: 'Unauthorized' });
   }
 
   const { 
@@ -16,8 +18,8 @@ export default async function handler(req, res) {
 
   try {
     // Generate IDs
-    const pollId = uuidv4();
-    const editToken = uuidv4();
+    const pollId = nanoid(16);
+    const editToken = nanoid(32);
     
     // Calculate deadline
     const now = new Date();
@@ -54,24 +56,21 @@ export default async function handler(req, res) {
     };
 
     // Create the poll
-    await setDoc(doc(db, 'polls', pollId), pollData);
+    await db.collection('polls').doc(pollId).set(pollData);
     
-    // Create votes based on voteCount
-    // First vote is always the organizer
-    await setDoc(doc(db, 'polls', pollId, 'votes', 'organizer'), {
+    await db.collection('polls').doc(pollId).collection('votes').doc('organizer@example.com').set({
       email: organiserEmail,
       name: 'Test User',
       availability: {},
-      createdAt: serverTimestamp()
+      createdAt: new Date()
     });
     
-    // Add additional test votes if requested
     for (let i = 1; i < voteCount; i++) {
-      await setDoc(doc(db, 'polls', pollId, 'votes', `voter${i}`), {
+      await db.collection('polls').doc(pollId).collection('votes').doc(`voter${i}@example.com`).set({
         email: `voter${i}@example.com`,
         name: `Test Voter ${i}`,
         availability: {},
-        createdAt: serverTimestamp()
+        createdAt: new Date()
       });
     }
 

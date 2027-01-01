@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test"
+    "lint": "next lint",
+    "test": "node --test",
+    "test:rules": "firebase emulators:exec --only firestore --project set-the-date-rules-test \"node --test tests/firestore.rules.emulator.js\""
   },
   "dependencies": {
     "@capacitor/cli": "^8.2.0",
@@ -22,18 +24,22 @@
     "firebase-admin": "^13.4.0",
     "firebase-functions": "^6.3.2",
     "nanoid": "^5.1.5",
-    "next": "15.3.6",
+    "next": "15.5.31",
     "nodemailer": "^6.10.0",
     "raw-body": "^2.5.2",
-    "react": "^18.2.0",
+    "react": "^18.3.1",
     "react-day-picker": "^9.6.4",
-    "react-dom": "^18.2.0",
+    "react-dom": "^18.3.1",
     "react-table": "^7.8.0",
     "sib-api-v3-sdk": "^8.5.0",
     "stripe": "^16.12.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@tailwindcss/postcss": "^4",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "15.5.31",
+    "firebase-tools": "15.40.0",
     "tailwindcss": "^4"
   }
 }

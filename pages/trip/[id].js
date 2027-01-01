@@ -1,25 +1,22 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import TripVotingForm from '@/components/TripVotingForm';
 import LogoHeader from '@/components/LogoHeader';
 import { getTripAvailabilityMessage } from '@/lib/tripDates.mjs';
 import useCalendarToday from '@/lib/useCalendarToday';
-import { serializeFirestoreData } from '@/utils/serializeFirestore';
+import { loadPoll, sanitizePublicPoll } from '@/lib/polls/access';
 import { OG_LOGO_IMAGE, SHARE_BASE_URL } from '@/lib/brandAssets';
 
 export async function getServerSideProps(context) {
   const { id } = context.params;
-  const pollRef = doc(db, 'polls', id);
-  const pollSnap = await getDoc(pollRef);
+  const loadedPoll = await loadPoll(id);
 
-  if (!pollSnap.exists()) {
+  if (!loadedPoll) {
     return { notFound: true };
   }
 
-  const data = pollSnap.data();
+  const data = sanitizePublicPoll(loadedPoll);
 
   if (data.eventType !== 'holiday') {
     return {
@@ -30,10 +27,10 @@ export async function getServerSideProps(context) {
     };
   }
 
-  const poll = serializeFirestoreData({
+  const poll = {
     ...data,
     selectedDates: data.dates || data.selectedDates || [],
-  });
+  };
 
   return {
     props: {

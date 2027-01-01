@@ -2,8 +2,7 @@ import { getPollStatus } from '@/lib/pollStatus.mjs';
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { collection, getDocs, updateDoc, deleteDoc, doc } from 'firebase/firestore';
-import { db, auth } from '../../lib/firebase';
+import { auth } from '../../lib/firebase';
 import { useTable, useSortBy, usePagination, useGlobalFilter } from 'react-table';
 import { differenceInCalendarDays, format } from 'date-fns';
 import { isAdminEmail } from '@/lib/adminUsers';
@@ -28,48 +27,42 @@ export default function ArchivedPolls() {
   }, [user]);
 
   const fetchArchivedPolls = async () => {
-    const querySnapshot = await getDocs(collection(db, 'polls'));
-    const pollsData = await Promise.all(querySnapshot.docs.map(async (docSnap) => {
-      const poll = { id: docSnap.id, ...docSnap.data() };
+    const token = await user.getIdToken();
+    const response = await fetch('/api/admin/polls?archived=1', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const payload = await response.json().catch(() => ({}));
+    const pollsData = (payload.polls || []).map((poll) => {
       poll.organizerName = `${poll.organiserFirstName || ''} ${poll.organiserLastName || ''}`.trim() || '—';
       poll.location = poll.location || '—';
-      poll.createdAtObj = poll.createdAt?.seconds
-        ? new Date(poll.createdAt.seconds * 1000)
-        : poll.createdAt
-        ? new Date(poll.createdAt)
-        : null;
-
-      const votesSnapshot = await getDocs(collection(db, `polls/${docSnap.id}/votes`));
-      poll.totalVotes = votesSnapshot.size;
-
-      let yesCount = 0, maybeCount = 0, noCount = 0;
-      votesSnapshot.forEach((voteDoc) => {
-        const voteData = voteDoc.data();
-        if (voteData.votes) {
-          Object.values(voteData.votes).forEach((response) => {
-            if (response.toLowerCase() === 'yes') yesCount++;
-            else if (response.toLowerCase() === 'maybe') maybeCount++;
-            else if (response.toLowerCase() === 'no') noCount++;
-          });
-        }
-      });
-      poll.yesVotes = yesCount;
-      poll.maybeVotes = maybeCount;
-      poll.noVotes = noCount;
+      poll.createdAtObj = poll.createdAt ? new Date(poll.createdAt) : null;
+      poll.totalVotes = Number(poll.totalVotes) || 0;
+      poll.yesVotes = Number(poll.yesVotes) || 0;
+      poll.maybeVotes = Number(poll.maybeVotes) || 0;
+      poll.noVotes = Number(poll.noVotes) || 0;
       return poll;
-    }));
-
-    setPolls(pollsData.filter(poll => poll.archived));
+    });
+    setPolls(pollsData);
   };
 
   const restorePoll = async (pollId) => {
-    await updateDoc(doc(db, 'polls', pollId), { archived: false });
+    const token = await user.getIdToken();
+    await fetch('/api/admin/polls', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pollId, action: 'restore' }),
+    });
     fetchArchivedPolls();
   };
 
   const deletePoll = async (pollId) => {
     if (window.confirm("Delete this poll forever? This cannot be undone!")) {
-      await deleteDoc(doc(db, 'polls', pollId));
+      const token = await user.getIdToken();
+      await fetch('/api/admin/polls', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ pollId, action: 'delete' }),
+      });
       fetchArchivedPolls();
     }
   };

@@ -5,6 +5,7 @@ import {
   getInternationalPhoneError,
   normaliseInternationalPhoneNumber,
 } from '@/lib/shareLinkSms';
+import { getClientIp, rateLimit, rejectRateLimited } from '@/lib/requestGuards';
 
 const MAX_SMS_PER_POLL = 2;
 const SHARE_BASE_URL = 'https://plan.setthedate.app/share';
@@ -17,6 +18,9 @@ export default async function handler(req, res) {
     res.setHeader('Allow', ['POST']);
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
+
+  const limited = rateLimit(`share-sms:${getClientIp(req)}`, { limit: 6, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
   const { pollId, phone } = req.body || {};
   const trimmedPollId = String(pollId || '').trim();

@@ -2,8 +2,7 @@ import { getPollStatus } from '@/lib/pollStatus.mjs';
 ﻿import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { collection, getDocs, updateDoc, deleteDoc, doc } from 'firebase/firestore';
-import { db, auth } from '../../lib/firebase';
+import { auth } from '../../lib/firebase';
 import { useTable, useSortBy, usePagination, useGlobalFilter } from 'react-table';
 import { format, differenceInCalendarDays } from 'date-fns';
 import {
@@ -133,9 +132,14 @@ export default function AdminDashboard() {
   }, [user]);
 
   const fetchPolls = async () => {
-    const querySnapshot = await getDocs(collection(db, 'polls'));
-    const pollsData = await Promise.all(querySnapshot.docs.map(async (docSnap) => {
-      const poll = { id: docSnap.id, ...docSnap.data() };
+    try {
+    const token = await user.getIdToken();
+    const response = await fetch('/api/admin/polls', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || 'Unable to load polls');
+    const pollsData = (payload.polls || []).map((poll) => {
       poll.organizerName = `${poll.organiserFirstName || ''} ${poll.organiserLastName || ''}`.trim() || '—';
       poll.location = poll.location || '—';
       poll.createdAtObj = poll.createdAt?.seconds
@@ -156,50 +160,18 @@ export default function AdminDashboard() {
         ? new Date(poll.lastSharedAt)
         : null;
       poll.lastSharePlatform = poll.lastSharePlatform || null;
-
-      const votesSnapshot = await getDocs(collection(db, `polls/${docSnap.id}/votes`));
-      poll.totalVotes = votesSnapshot.size;
-
-      let yesCount = 0, maybeCount = 0, noCount = 0;
-      let earliestVoteMs = null;
-      votesSnapshot.forEach((voteDoc) => {
-        const voteData = voteDoc.data();
-        if (voteData.votes) {
-          Object.values(voteData.votes).forEach((response) => {
-            if (response.toLowerCase() === 'yes') yesCount++;
-            else if (response.toLowerCase() === 'maybe') maybeCount++;
-            else if (response.toLowerCase() === 'no') noCount++;
-          });
-        }
-        const voteCreated = voteData.createdAt ?? voteData.updatedAt;
-        let voteMs = null;
-        if (voteCreated?.seconds) {
-          voteMs = voteCreated.seconds * 1000;
-        } else if (voteCreated instanceof Date) {
-          voteMs = voteCreated.getTime();
-        } else if (typeof voteCreated === 'string') {
-          const parsed = Date.parse(voteCreated);
-          if (!Number.isNaN(parsed)) voteMs = parsed;
-        }
-        if (typeof voteMs === 'number' && !Number.isNaN(voteMs)) {
-          if (earliestVoteMs === null || voteMs < earliestVoteMs) {
-            earliestVoteMs = voteMs;
-          }
-        }
-      });
-      poll.yesVotes = yesCount;
-      poll.maybeVotes = maybeCount;
-      poll.noVotes = noCount;
-
-      if (earliestVoteMs !== null && poll.createdAtObj instanceof Date) {
-        const diffHours = (earliestVoteMs - poll.createdAtObj.getTime()) / 36e5;
+      poll.totalVotes = Number(poll.totalVotes) || 0;
+      poll.yesVotes = Number(poll.yesVotes) || 0;
+      poll.maybeVotes = Number(poll.maybeVotes) || 0;
+      poll.noVotes = Number(poll.noVotes) || 0;
+      if (poll.earliestVoteMs !== null && poll.createdAtObj instanceof Date) {
+        const diffHours = (poll.earliestVoteMs - poll.createdAtObj.getTime()) / 36e5;
         poll.timeToFirstVoteHours = Number.isFinite(diffHours) ? Math.max(diffHours, 0) : null;
       } else {
         poll.timeToFirstVoteHours = null;
       }
-
       return poll;
-    }));
+    });
 
     const getCreatedAtMs = (poll) => {
       if (poll?.createdAt?.seconds) return poll.createdAt.seconds * 1000;
@@ -216,16 +188,29 @@ export default function AdminDashboard() {
       .reverse();
 
     setPolls(cleanedPolls);
+    } catch (error) {
+      console.error('admin poll load failed', error);
+    }
   };
 
   const archivePoll = async (pollId) => {
-    await updateDoc(doc(db, 'polls', pollId), { archived: true });
+    const token = await user.getIdToken();
+    await fetch('/api/admin/polls', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pollId, action: 'archive' }),
+    });
     fetchPolls();
   };
 
   const deletePoll = async (pollId) => {
     if (!window.confirm('Delete this poll permanently (including votes)?')) return;
-    await deleteDoc(doc(db, 'polls', pollId));
+    const token = await user.getIdToken();
+    await fetch('/api/admin/polls', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pollId, action: 'delete' }),
+    });
     fetchPolls();
   };
 

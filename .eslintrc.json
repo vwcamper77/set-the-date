@@ -1,0 +1,9 @@
+{
+  "extends": "next/core-web-vitals",
+  "ignorePatterns": ["legacy/", "archive/", "functions/", "ios/", "tmp/", "firestore-contact-export/"],
+  "rules": {
+    "react/no-unescaped-entities": "warn",
+    "react/jsx-key": "warn",
+    "react-hooks/rules-of-hooks": "warn"
+  }
+}

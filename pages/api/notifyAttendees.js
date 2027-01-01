@@ -1,5 +1,5 @@
-import { db } from '@/lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebaseAdmin';
+import { requireOrganiserPoll } from '@/lib/polls/access';
 
 const escapeIcsValue = (value = '') =>
   value
@@ -75,6 +75,7 @@ export default async function handler(req, res) {
     type = 'update',
     finalDate,
     finalMeal,
+    editToken,
   } = req.body;
 
   const isFinalised = type === 'finalised' && finalDate;
@@ -103,7 +104,8 @@ export default async function handler(req, res) {
   const finalMealLabel = finalMeal ? finalMeal.replace(/_/g, ' ') : '';
 
   try {
-    const votesSnapshot = await getDocs(collection(db, 'polls', pollId, 'votes'));
+    await requireOrganiserPoll(pollId, editToken);
+    const votesSnapshot = await db.collection('polls').doc(pollId).collection('votes').get();
     const attendees = votesSnapshot.docs.map((doc) => doc.data()).filter((v) => v.email);
 
     const htmlContent = () => {

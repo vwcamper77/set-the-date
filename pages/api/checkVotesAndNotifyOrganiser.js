@@ -1,6 +1,5 @@
 // /api/checkVotesAndNotifyOrganiser.js
-import { db } from '@/lib/firebase';
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebaseAdmin';
 import { differenceInHours } from 'date-fns';
 
 export default async function handler(req, res) {
@@ -10,7 +9,7 @@ export default async function handler(req, res) {
 
   try {
     const now = new Date();
-    const pollsSnap = await getDocs(collection(db, 'polls'));
+    const pollsSnap = await db.collection('polls').get();
 
     for (const pollDoc of pollsSnap.docs) {
       const pollData = pollDoc.data();
@@ -23,7 +22,7 @@ export default async function handler(req, res) {
       if (pollData.lowVotesReminderCount >= 2) continue;
       if (pollData.lowVotesReminderCount === 1 && sinceLastReminder < 48) continue;
 
-      const votesSnap = await getDocs(collection(db, 'polls', pollDoc.id, 'votes'));
+      const votesSnap = await db.collection('polls').doc(pollDoc.id).collection('votes').get();
       const nonOrganiserVotes = votesSnap.docs.filter(
         doc => doc.data().email !== pollData.organiserEmail
       );
@@ -65,7 +64,7 @@ export default async function handler(req, res) {
         }),
       });
 
-      await updateDoc(doc(db, 'polls', pollDoc.id), {
+      await db.collection('polls').doc(pollDoc.id).update({
         lowVotesReminderCount: (pollData.lowVotesReminderCount || 0) + 1,
         lastLowVotesReminder: new Date(),
       });

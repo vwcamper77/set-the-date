@@ -28,7 +28,7 @@ export default function FinalisePollActions({ poll, pollId, suggestedDate }) {
       body: JSON.stringify({
         pollId: effectivePollId,
         finalDate,
-        organiserEmail: poll.organiserEmail,
+        editToken: router.query?.token || '',
         organiserName: poll.organiserFirstName,
         eventTitle: poll.eventTitle,
         location: poll.location,
@@ -58,7 +58,7 @@ export default function FinalisePollActions({ poll, pollId, suggestedDate }) {
       body: JSON.stringify({
         pollId: effectivePollId,
         finalDate: dateToLock,
-        organiserEmail: poll.organiserEmail,
+        editToken: router.query?.token || '',
         organiserName: poll.organiserFirstName,
         eventTitle: poll.eventTitle,
         location: poll.location,
@@ -71,6 +71,7 @@ export default function FinalisePollActions({ poll, pollId, suggestedDate }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pollId: effectivePollId,
+          editToken: router.query?.token || '',
           message,
           organiserName: poll.organiserFirstName,
           eventTitle: poll.eventTitle,
@@ -140,7 +141,7 @@ export default function FinalisePollActions({ poll, pollId, suggestedDate }) {
       )}
 
       <button
-        onClick={() => router.push(`/edit/${poll.id}?token=${poll.editToken}`)}
+        onClick={() => router.push(`/edit/${poll.id}?token=${router.query?.token || ''}`)}
         className="bg-white text-blue-600 border border-blue-600 px-4 py-2 rounded hover:bg-blue-50 w-full mb-6"
       >
         🔁 Extend Deadline

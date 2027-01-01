@@ -1,14 +1,31 @@
+import { loadPoll } from '@/lib/polls/access';
+import {
+  clipString,
+  escapeHtml,
+  getClientIp,
+  rateLimit,
+  rejectRateLimited,
+} from '@/lib/requestGuards';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Only POST allowed' });
   }
 
-  const { organiserName, eventTitle, location, selectedDates, pollId, pollLink } = req.body;
+  const limited = rateLimit(`notify-admin:${getClientIp(req)}`, { limit: 10, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
-  if (!organiserName || !eventTitle || !pollLink) {
-    console.error('❌ Missing required fields for admin notification:', req.body);
-    return res.status(400).json({ message: 'Missing required fields' });
+  const pollId = clipString(req.body?.pollId, 150);
+  const poll = pollId ? await loadPoll(pollId) : null;
+  if (!poll) {
+    return res.status(400).json({ message: 'Unknown poll' });
   }
+
+  const organiserName = escapeHtml(poll.organiserFirstName || req.body?.organiserName || 'Organiser');
+  const eventTitle = escapeHtml(poll.eventTitle || 'Untitled event');
+  const location = escapeHtml(poll.location || '');
+  const dates = Array.isArray(poll.dates) ? poll.dates.map((date) => escapeHtml(String(date))).join(', ') : '';
+  const pollLink = `https://plan.setthedate.app/poll/${poll.id}`;
 
   const html = `
     <div style="font-family: Arial, sans-serif; padding: 16px;">
@@ -16,7 +33,7 @@ export default async function handler(req, res) {
       <p><strong>Organiser:</strong> ${organiserName}</p>
       <p><strong>Event:</strong> ${eventTitle}</p>
       <p><strong>Location:</strong> ${location}</p>
-      <p><strong>Dates:</strong> ${selectedDates.join(', ')}</p>
+      <p><strong>Dates:</strong> ${dates}</p>
       <p><strong>Poll Link:</strong> <a href="${pollLink}">${pollLink}</a></p>
     </div>
   `;
@@ -31,7 +48,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         sender: { name: 'Set The Date', email: 'noreply@setthedate.app' },
         to: [{ email: 'gavinferns@hotmail.com' }],
-        subject: `📬 New Event: ${eventTitle} by ${organiserName}`,
+        subject: `📬 New Event: ${poll.eventTitle} by ${poll.organiserFirstName || 'Organiser'}`,
         htmlContent: html,
       }),
     });

@@ -2,13 +2,18 @@ export default async function handler(req, res) {
   console.log('[ATTENDEE EMAIL] Incoming request:', req.body);
 
   const { email, firstName, eventTitle, pollId, location = '' } = req.body;
+  const { isValidEmail, getClientIp, rateLimit, rejectRateLimited, clipString } = await import('@/lib/requestGuards');
+  const { loadPoll } = await import('@/lib/polls/access');
 
-  // Add a log to see exactly what is being received
-  console.log('[ATTENDEE EMAIL] FIELDS RECEIVED:', { email, firstName, eventTitle, pollId, location });
+  const limited = rateLimit(`attendee-email:${getClientIp(req)}`, { limit: 15, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
-  if (!email || !firstName || !eventTitle || !pollId) {
-    console.log('[ATTENDEE EMAIL] Missing fields', { email, firstName, eventTitle, pollId, location });
-    return res.status(400).json({ message: 'Missing required fields', email, firstName, eventTitle, pollId, location });
+  if (!isValidEmail(email) || !firstName || !eventTitle || !pollId) {
+    return res.status(400).json({ message: 'Missing required fields' });
+  }
+  const poll = await loadPoll(clipString(pollId, 150));
+  if (!poll) {
+    return res.status(404).json({ message: 'Poll not found' });
   }
 
   console.log('[ATTENDEE EMAIL] Ready to send email for:', email, firstName, eventTitle, pollId);

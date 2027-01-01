@@ -3,8 +3,9 @@ import { getTripWindow, getRemainingRange } from '@/lib/tripDates.mjs';
 import useCalendarToday from '@/lib/useCalendarToday';
 import Head from 'next/head';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { loadPoll, sanitizePublicPoll } from '@/lib/polls/access';
 import {
   addDays,
   format,
@@ -158,17 +159,15 @@ const getPreferredTripDaysMode = (votes = []) => {
  */
 export async function getServerSideProps(context) {
   const { id } = context.params;
-  const pollRef = doc(db, 'polls', id);
-  const pollSnap = await getDoc(pollRef);
-  if (!pollSnap.exists()) return { notFound: true };
+  const loadedPoll = await loadPoll(id);
+  if (!loadedPoll) return { notFound: true };
 
-  const pollData = serializeValue(pollSnap.data());
+  const pollData = serializeValue(sanitizePublicPoll(loadedPoll));
   if (pollData.eventType !== 'holiday') {
     return { redirect: { destination: `/results/${id}`, permanent: false } };
   }
 
-  const organiserToken = typeof context.query?.token === 'string' && context.query.token === pollData.editToken ? context.query.token : null;
-  delete pollData.editToken;
+  const organiserToken = typeof context.query?.token === 'string' && context.query.token === loadedPoll.editToken ? context.query.token : null;
   return { props: { poll: pollData, id, organiserToken } };
 }
 

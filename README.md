@@ -85,6 +85,20 @@ npm run dev
 By default Next.js serves the app at [http://localhost:3000](http://localhost:3000). Any
 changes you make to the source files will hot-reload in the browser.
 
+Poll pages now load through the Admin SDK, so local poll views need the Firebase
+Admin environment variables as well as the public `NEXT_PUBLIC_FIREBASE_*` keys.
+
+### Deploying Firestore rules
+
+Merging to `main` deploys the Next.js app on Vercel. It does **not** deploy
+Firestore rules. After the new app is live, run:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+See `docs/security-hardening.md` for the rules model and the local emulator tests.
+
 ---
 
 ## Syncing with GitHub

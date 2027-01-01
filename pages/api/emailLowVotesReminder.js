@@ -2,6 +2,9 @@
 import { defaultSender, defaultReplyTo } from '@/lib/emailConfig';
 
 export default async function handler(req, res) {
+  if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
   const { organiserEmail, organiserName, eventTitle, location, pollId, voteCount } = req.body;
 
   if (!organiserEmail || !organiserName || !eventTitle || !pollId || !location) {

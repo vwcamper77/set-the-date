@@ -8,7 +8,7 @@ import { useRouter } from 'next/router';
 
 import { nanoid } from 'nanoid';
 
-import { addDoc, collection, Timestamp } from 'firebase/firestore';
+import { createPollRequest } from '@/lib/polls/client';
 
 import { onAuthStateChanged } from 'firebase/auth';
 
@@ -821,50 +821,21 @@ export default function PartnerPublicPage({ partner: initialPartner }) {
 
       const formattedDates = orderedDates.map((date) => date.toISOString());
 
-      const deadlineTimestamp = Timestamp.fromDate(
-
-        new Date(now.getTime() + deadlineHours * 60 * 60 * 1000)
-
-      );
-
-
-
-      const editToken = nanoid(32);
-
       const trimmedEventTitle = eventTitle.trim() || defaultEventTitle;
 
       const pollData = {
-
         organiserFirstName: organiserName.trim(),
-
-        organiserLastName: '',
-
         organiserEmail: organiserEmail.trim(),
-
         organiserPlanType: 'venue',
-
         organiserUnlocked: true,
-
         eventTitle: trimmedEventTitle,
-
         location: locationLabel,
-
         dates: formattedDates,
-
-        createdAt: Timestamp.now(),
-
-        deadline: deadlineTimestamp,
-
-        editToken,
-
+        deadlineHours,
         entrySource: partner.slug ? `partner:${partner.slug}` : 'partner-page',
-
         eventType: 'meal',
-
         eventOptions: { mealTimes },
-
         partnerSlug: partner.slug,
-
         organiserNotes: organiserNotes ? organiserNotes.trim() : '',
         featuredEventId: selectedFeaturedEvent?.id || null,
         featuredEventTitle: selectedFeaturedEvent?.title || null,
@@ -874,19 +845,10 @@ export default function PartnerPublicPage({ partner: initialPartner }) {
           : selectedFeaturedEvent?.fixedDate
           ? [selectedFeaturedEvent.fixedDate]
           : [],
-        shareStatus: 'not_shared',
-        shareCount: 0,
-        firstSharedAt: null,
-        lastSharedAt: null,
-        lastSharePlatform: null,
-        shareReminderCount: 0,
-        lastShareReminderSentAt: null,
-
       };
 
-
-
-      const docRef = await addDoc(collection(db, 'polls'), pollData);
+      const { pollId } = await createPollRequest(pollData);
+      const docRef = { id: pollId };
 
 
 

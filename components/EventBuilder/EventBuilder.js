@@ -1,11 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
-import { db } from '@/lib/firebase';
-import { collection, addDoc, Timestamp } from 'firebase/firestore';
+import { createPollRequest } from '@/lib/polls/client';
 import { format } from 'date-fns';
 import Head from 'next/head';
 import Script from 'next/script';
-import { nanoid } from 'nanoid';
 import { logEventIfAvailable } from '@/lib/logEventIfAvailable';
 import { FAMILY_SITES } from '@/lib/familySites';
 import { buildSetTheDateOrganization } from '@/lib/structuredData';
@@ -1025,14 +1023,8 @@ export default function EventBuilder({
         eventOptions = { proposedDuration: holidayDuration };
       }
 
-      const editToken = nanoid(32);
-      const deadlineTimestamp = Timestamp.fromDate(
-        new Date(now.getTime() + deadlineHours * 60 * 60 * 1000)
-      );
-
       const pollData = {
         organiserFirstName: trimmedFirstName,
-        organiserLastName: '',
         organiserEmail: trimmedEmail,
         organiserPlanType: organiserStatus.planType,
         organiserUnlocked: isUnlocked,
@@ -1040,19 +1032,10 @@ export default function EventBuilder({
         location: finalLocation,
         organiserNotes: notes ? notes.trim() : '',
         dates: formattedDates,
-        createdAt: Timestamp.now(),
-        deadline: deadlineTimestamp,
-        editToken,
+        deadlineHours,
         entrySource: entrySource || 'unknown',
         eventType,
         eventOptions,
-        shareStatus: 'not_shared',
-        shareCount: 0,
-        firstSharedAt: null,
-        lastSharedAt: null,
-        lastSharePlatform: null,
-        shareReminderCount: 0,
-        lastShareReminderSentAt: null,
       };
 
       if (partnerPrefill?.slug) {
@@ -1064,9 +1047,10 @@ export default function EventBuilder({
       }
 
       const t0 = performance.now();
-      const docRef = await addDoc(collection(db, 'polls'), pollData);
+      const { pollId, editToken } = await createPollRequest(pollData);
       const t1 = performance.now();
-      console.log(`Firestore addDoc() took ${Math.round(t1 - t0)}ms`);
+      console.log(`Poll create API took ${Math.round(t1 - t0)}ms`);
+      const docRef = { id: pollId };
 
       try {
         saveStoredEvent({
