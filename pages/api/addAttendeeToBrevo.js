@@ -6,8 +6,11 @@ export default async function handler(req, res) {
   }
 
   const { email, firstName, lastName } = req.body;
+  const { isValidEmail, getClientIp, rateLimit, rejectRateLimited } = await import('@/lib/requestGuards');
+  const limited = rateLimit(`brevo-attendee:${getClientIp(req)}`, { limit: 15, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
-  if (!email) {
+  if (!isValidEmail(email)) {
     return res.status(400).json({ message: 'Missing email' });
   }
 

@@ -12,7 +12,6 @@ import {
 import {
   collection,
   doc,
-  getDoc,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
@@ -346,9 +345,11 @@ export default function TripVotingForm({ poll, pollId, organiser, eventTitle, on
     };
 
     try {
-      const latestPoll = await getDoc(doc(db, 'polls', pollId));
-      if (!latestPoll.exists() || !getTripAvailability(latestPoll.data())) {
-        setStatus(latestPoll.exists() ? getTripAvailabilityMessage(latestPoll.data()) : 'This trip is no longer available.');
+      const latestPollResponse = await fetch(`/api/polls/public?id=${encodeURIComponent(pollId)}`);
+      const latestPollPayload = await latestPollResponse.json().catch(() => ({}));
+      const latestPoll = latestPollPayload?.poll;
+      if (!latestPollResponse.ok || !latestPoll || !getTripAvailability(latestPoll)) {
+        setStatus(latestPoll ? getTripAvailabilityMessage(latestPoll) : 'This trip is no longer available.');
         return;
       }
       const voteRef = doc(collection(db, 'polls', pollId, 'votes'), docId);

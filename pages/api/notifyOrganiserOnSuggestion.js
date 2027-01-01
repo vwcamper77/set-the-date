@@ -1,34 +1,44 @@
+import { loadPoll } from '@/lib/polls/access';
+import {
+  clipString,
+  escapeHtml,
+  getClientIp,
+  isValidEmail,
+  rateLimit,
+  rejectRateLimited,
+} from '@/lib/requestGuards';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Only POST requests allowed' });
   }
 
-  const {
-    organiserEmail,
-    organiserName,
-    eventTitle,
-    pollId,
-    editToken,
-    message,
-    senderName,
-    senderEmail,
-  } = req.body;
+  const limited = rateLimit(`notify-suggestion:${getClientIp(req)}`, { limit: 10, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
-  console.log('Received suggestion data:', req.body);
+  const pollId = clipString(req.body?.pollId, 150);
+  const message = clipString(req.body?.message, 2000);
+  const senderName = clipString(req.body?.senderName, 80);
+  const senderEmail = clipString(req.body?.senderEmail, 254);
 
-  if (!organiserEmail || !senderName || !senderEmail || !message) {
+  if (!pollId || !senderName || !isValidEmail(senderEmail) || !message) {
     return res.status(400).json({ error: 'Missing required fields' });
+  }
+
+  const poll = await loadPoll(pollId);
+  if (!poll?.organiserEmail || !poll.editToken) {
+    return res.status(404).json({ error: 'Poll not found' });
   }
 
   const html = `
     <div style="text-align:center;">
       <img src="https://plan.setthedate.app/images/email-logo.png" width="200" />
     </div>
-    <p>Hi ${organiserName || 'there'},</p>
-    <p><strong>${senderName}</strong> sent you a suggestion about <strong>${eventTitle}</strong>:</p>
-    <blockquote style="border-left: 4px solid #ccc; padding-left: 10px; margin: 10px 0;">${message}</blockquote>
+    <p>Hi ${escapeHtml(poll.organiserFirstName || 'there')},</p>
+    <p><strong>${escapeHtml(senderName)}</strong> sent you a suggestion about <strong>${escapeHtml(poll.eventTitle || 'your event')}</strong>:</p>
+    <blockquote style="border-left: 4px solid #ccc; padding-left: 10px; margin: 10px 0;">${escapeHtml(message)}</blockquote>
     <p>You can make changes to your event here:</p>
-    <p><a href="https://plan.setthedate.app/edit/${pollId}?token=${editToken}" style="font-size: 18px;">Edit Event</a></p>
+    <p><a href="https://plan.setthedate.app/edit/${poll.id}?token=${encodeURIComponent(poll.editToken)}" style="font-size: 18px;">Edit Event</a></p>
     <p>Warm wishes,<br/>Team, Set The Date</p>
   `;
 
@@ -42,8 +52,8 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         sender: { name: 'Team at Set The Date', email: 'hello@setthedate.app' },
         replyTo: { name: 'Set The Date Team', email: 'hello@setthedate.app' },
-        to: [{ email: organiserEmail }],
-        subject: `💡 ${senderName} has a suggestion for "${eventTitle}"`,
+        to: [{ email: poll.organiserEmail }],
+        subject: `💡 ${senderName} has a suggestion for "${poll.eventTitle || 'your event'}"`,
         htmlContent: html,
       }),
     });

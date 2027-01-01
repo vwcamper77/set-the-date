@@ -1,6 +1,5 @@
 // /api/resendCorrectEditLinks.js
-import { db } from '@/lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebaseAdmin';
 import { differenceInDays } from 'date-fns';
 
 export default async function handler(req, res) {
@@ -10,7 +9,7 @@ export default async function handler(req, res) {
 
   try {
     const now = new Date();
-    const pollsSnap = await getDocs(collection(db, 'polls'));
+    const pollsSnap = await db.collection('polls').get();
     let sent = 0;
 
     for (const pollDoc of pollsSnap.docs) {

@@ -1,13 +1,16 @@
 // pages/api/pollClosingSoonReminder.js
 
-import { db } from '@/lib/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebaseAdmin';
 import { defaultSender, defaultReplyTo } from '@/lib/emailConfig';
 
 export default async function handler(req, res) {
   // ✅ Only allow POST requests
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Only POST allowed' });
+  }
+
+  if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+    return res.status(401).json({ message: 'Unauthorized' });
   }
 
   const { pollId } = req.body;
@@ -18,10 +21,9 @@ export default async function handler(req, res) {
 
   try {
     // ✅ Fetch poll data
-    const pollRef = doc(db, 'polls', pollId);
-    const pollSnap = await getDoc(pollRef);
+    const pollSnap = await db.collection('polls').doc(pollId).get();
 
-    if (!pollSnap.exists()) {
+    if (!pollSnap.exists) {
       return res.status(404).json({ message: 'Poll not found' });
     }
 

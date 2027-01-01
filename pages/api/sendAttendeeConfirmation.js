@@ -1,16 +1,17 @@
-import { db } from '@/lib/firebase';
+import { db } from '@/lib/firebaseAdmin';
 import { defaultSender, defaultReplyTo } from '@/lib/emailConfig';
+import { requireOrganiserPoll } from '@/lib/polls/access';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ message: 'Method Not Allowed' });
 
-  const { pollId, finalDate, organiser, eventTitle, location, organiserMessage } = req.body;
-  if (!pollId || !finalDate || !organiser || !eventTitle || !location) {
+  const { pollId, finalDate, organiser, eventTitle, location, organiserMessage, editToken } = req.body;
+  if (!pollId || !finalDate || !organiser || !eventTitle || !location || !editToken) {
     return res.status(400).json({ message: 'Missing required fields' });
   }
 
   try {
-    // Update poll
+    await requireOrganiserPoll(pollId, editToken);
     await db.collection('polls').doc(pollId).update({ finalDate });
 
     // Get attendees, for simplicity assume you fetch an array of email addresses

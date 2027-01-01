@@ -2,18 +2,7 @@ import TripFinaliseForm from '@/components/TripFinaliseForm';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import {
-  doc,
-  getDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  getDocs,
-  deleteDoc as deleteSubDoc,
-  setDoc,
-  Timestamp,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { manageOrganiserPoll } from '@/lib/polls/client';
 import { format, parseISO } from 'date-fns';
 import DateSelector from '@/components/DateSelector';
 import MapboxAutocomplete from '@/components/MapboxAutocomplete';
@@ -74,21 +63,18 @@ export default function EditPollPage() {
 
     const loadPoll = async () => {
       try {
-        const pollRef = doc(db, 'polls', id);
-        const snap = await getDoc(pollRef);
-
-        if (!snap.exists()) {
-          setLoading(false);
-          return alert('Poll not found.');
-        }
-
-        const data = snap.data();
-        if (data.editToken !== t) {
+        if (!t) {
           setLoading(false);
           router.replace(`/share/${id}`);
           return;
         }
 
+        const payload = await manageOrganiserPoll({ action: 'get', pollId: id, editToken: t });
+        const data = payload.poll;
+        if (!data) {
+          setLoading(false);
+          return alert('Poll not found.');
+        }
 
         setPoll(data);
         setTitle(data.eventTitle);
@@ -115,16 +101,10 @@ export default function EditPollPage() {
         }
 
 
-        const votesSnap = await getDocs(collection(db, 'polls', id, 'votes'));
-        const attendeeList = [];
-        votesSnap.forEach(docSnap => {
-          const data = docSnap.data();
-          attendeeList.push({ id: docSnap.id, ...data });
-        });
-        setAttendees(attendeeList);
+        setAttendees(Array.isArray(payload.votes) ? payload.votes : []);
       } catch (err) {
         console.error(err);
-        alert('Failed to load poll.');
+        router.replace(`/share/${id}`);
       }
       setLoading(false);
     };
@@ -132,10 +112,15 @@ export default function EditPollPage() {
     loadPoll();
   }, [router.isReady, id]);
   const handleExtendDeadline = async () => {
-    const newDeadline = Timestamp.fromDate(new Date(Date.now() + daysToExtend * 24 * 60 * 60 * 1000));
+    const newDeadline = new Date(Date.now() + daysToExtend * 24 * 60 * 60 * 1000);
     try {
-      await updateDoc(doc(db, 'polls', id), { deadline: newDeadline });
-      alert(`Deadline updated to ${format(newDeadline.toDate(), 'EEE d MMM yyyy, h:mm a')}`);
+      await manageOrganiserPoll({
+        action: 'update',
+        pollId: id,
+        editToken: token,
+        updates: { deadline: newDeadline.toISOString() },
+      });
+      alert(`Deadline updated to ${format(newDeadline, 'EEE d MMM yyyy, h:mm a')}`);
       setExtended(true);
       window.location.reload();
     } catch (err) {
@@ -148,9 +133,14 @@ export default function EditPollPage() {
     if (!confirm('Close voting immediately? Attendees will no longer be able to vote.')) return;
     setClosingVoting(true);
     try {
-      const now = Timestamp.now();
-      await updateDoc(doc(db, 'polls', id), { deadline: now });
-      setPoll((prev) => (prev ? { ...prev, deadline: now } : prev));
+      const now = new Date();
+      await manageOrganiserPoll({
+        action: 'update',
+        pollId: id,
+        editToken: token,
+        updates: { deadline: now.toISOString() },
+      });
+      setPoll((prev) => (prev ? { ...prev, deadline: now.toISOString() } : prev));
       const destination = {
         pathname: `/results/${id}`,
         query: { closed: '1' },
@@ -173,6 +163,7 @@ export default function EditPollPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         pollId: id,
+        editToken: token,
         message,
         organiserName: poll.organiserFirstName,
         eventTitle: poll.eventTitle,
@@ -221,13 +212,17 @@ export default function EditPollPage() {
     }
 
     try {
-      const pollRef = doc(db, 'polls', id);
-      await updateDoc(pollRef, {
-        eventTitle: trimmedTitle,
-        location: trimmedLocation,
-        dates: formattedDates,
-        eventType,
-        eventOptions,
+      await manageOrganiserPoll({
+        action: 'update',
+        pollId: id,
+        editToken: token,
+        updates: {
+          eventTitle: trimmedTitle,
+          location: trimmedLocation,
+          dates: formattedDates,
+          eventType,
+          eventOptions,
+        },
       });
 
       setSuccess(true);
@@ -245,7 +240,7 @@ export default function EditPollPage() {
     if (!confirm('Are you sure you want to cancel this event?')) return;
 
     try {
-      await deleteDoc(doc(db, 'polls', id));
+      await manageOrganiserPoll({ action: 'delete', pollId: id, editToken: token });
       alert('Event cancelled.');
       router.push('/');
     } catch (err) {
@@ -261,7 +256,7 @@ export default function EditPollPage() {
   const handleDeleteAttendee = async (voteId) => {
     if (!confirm('Delete this attendee and their vote?')) return;
     try {
-      await deleteSubDoc(doc(db, 'polls', id, 'votes', voteId));
+      await manageOrganiserPoll({ action: 'deleteVote', pollId: id, editToken: token, voteId });
       setAttendees(attendees.filter(a => a.id !== voteId));
     } catch (err) {
       console.error(err);
@@ -276,8 +271,11 @@ export default function EditPollPage() {
     const updatedVotes = { ...attendee.votes, [date]: newValue };
 
     try {
-      await setDoc(doc(db, 'polls', id, 'votes', voteId), {
-        ...attendee,
+      await manageOrganiserPoll({
+        action: 'updateVote',
+        pollId: id,
+        editToken: token,
+        voteId,
         votes: updatedVotes,
       });
 

@@ -1,6 +1,5 @@
 // /api/notifyPollClosingSoon.js
-import { db } from '@/lib/firebase';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebaseAdmin';
 
 export default async function handler(req, res) {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -11,7 +10,7 @@ export default async function handler(req, res) {
   const oneDayAhead = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
   try {
-    const pollsSnap = await getDocs(collection(db, 'polls'));
+    const pollsSnap = await db.collection('polls').get();
     let notifiedCount = 0;
 
     for (const pollDoc of pollsSnap.docs) {
@@ -25,7 +24,7 @@ export default async function handler(req, res) {
       const withinWindow = timeDiff < 60 * 60 * 1000; // ±1 hour
       if (!withinWindow || poll.finalDate) continue;
 
-      const votesSnap = await getDocs(collection(db, 'polls', pollId, 'votes'));
+      const votesSnap = await db.collection('polls').doc(pollId).collection('votes').get();
       const allVoters = votesSnap.docs.map(doc => doc.data());
 
       const allEmails = new Set();

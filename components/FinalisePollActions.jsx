@@ -1,7 +1,6 @@
 // components/FinalisePollActions.jsx
 import { useState, useMemo } from 'react';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { useRouter } from 'next/router';
 import { format, parseISO } from 'date-fns';
 
 const ALL_MEALS = [
@@ -66,6 +65,7 @@ export default function FinalisePollActions({
   suggestedMeal, // computed on Results page
   onFinalised,   // optional callback
 }) {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
 
   const mealOptionsForSuggestedDate = useMemo(() => {
@@ -99,12 +99,17 @@ export default function FinalisePollActions({
     if (!canLock || !poll?.id) return;
     try {
       setSaving(true);
-      const ref = doc(db, 'polls', poll.id);
-      await updateDoc(ref, {
-        finalDate,
-        ...(isMealEvent ? { finalMeal } : {}),
-        finalisedAt: serverTimestamp(),
+      const finaliseRes = await fetch('/api/finalisePollDate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pollId: poll.id,
+          finalDate,
+          finalMeal: isMealEvent ? finalMeal : null,
+          editToken: router.query?.token || '',
+        }),
       });
+      if (!finaliseRes.ok) throw new Error('Failed to lock date');
 
       // optional: ping your existing notify function so attendees get the “final plan” email
       // If you already handle this in /edit page, you can skip this.
@@ -114,6 +119,7 @@ export default function FinalisePollActions({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             pollId: poll.id,
+            editToken: router.query?.token || '',
             type: 'finalised',
             finalDate,
             finalMeal: isMealEvent ? finalMeal : null,

@@ -1,29 +1,42 @@
+import { loadPoll } from '@/lib/polls/access';
+import {
+  clipString,
+  escapeHtml,
+  getClientIp,
+  rateLimit,
+  rejectRateLimited,
+} from '@/lib/requestGuards';
+
 export default async function handler(req, res) {
-  const {
-    organiserEmail,
-    organiserName,
-    eventTitle,
-    pollId,
-    voterName,
-    message = '',
-  } = req.body;
+  if (req.method !== 'POST') {
+    return res.status(405).json({ message: 'Method Not Allowed' });
+  }
 
-  console.log('🔔 Notify organiser payload:', req.body);
+  const limited = rateLimit(`notify-vote:${getClientIp(req)}`, { limit: 20, windowMs: 10 * 60_000 });
+  if (!limited.ok) return rejectRateLimited(res, limited);
 
-  if (!organiserEmail || !organiserName || !eventTitle || !pollId || !voterName) {
-    console.error('❌ Missing required fields for organiser notification.');
+  const pollId = clipString(req.body?.pollId, 150);
+  const voterName = clipString(req.body?.voterName, 80);
+  const message = clipString(req.body?.message, 1000);
+
+  if (!pollId || !voterName) {
     return res.status(400).json({ message: 'Missing fields' });
+  }
+
+  const poll = await loadPoll(pollId);
+  if (!poll?.organiserEmail) {
+    return res.status(404).json({ message: 'Poll not found' });
   }
 
   const html = `
     <div style="text-align:center;">
       <img src="https://plan.setthedate.app/images/email-logo.png" width="200" style="border-radius: 16px;" />
     </div>
-    <p>Hey ${organiserName},</p>
-    <p><strong>${voterName}</strong> just voted on your event: <strong>${eventTitle}</strong>.</p>
-    ${message ? `<p>They said: <em>\"${message}\"</em></p>` : ''}
+    <p>Hey ${escapeHtml(poll.organiserFirstName || 'there')},</p>
+    <p><strong>${escapeHtml(voterName)}</strong> just voted on your event: <strong>${escapeHtml(poll.eventTitle || 'your event')}</strong>.</p>
+    ${message ? `<p>They said: <em>"${escapeHtml(message)}"</em></p>` : ''}
     <p>You can see the latest results here:</p>
-    <p><a href="https://plan.setthedate.app/results/${pollId}" style="font-size: 18px;">View Results</a></p>
+    <p><a href="https://plan.setthedate.app/results/${poll.id}" style="font-size: 18px;">View Results</a></p>
     <p>Warm wishes,<br/>Set The Date Team</p>
   `;
 
@@ -37,8 +50,8 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         sender: { name: 'Team at Set The Date', email: 'hello@setthedate.app' },
         replyTo: { name: 'Set The Date Team', email: 'hello@setthedate.app' },
-        to: [{ email: organiserEmail }],
-        subject: `📥 ${voterName} just voted on \"${eventTitle}\"`,
+        to: [{ email: poll.organiserEmail }],
+        subject: `📥 ${voterName} just voted on "${poll.eventTitle || 'your event'}"`,
         htmlContent: html,
       }),
     });

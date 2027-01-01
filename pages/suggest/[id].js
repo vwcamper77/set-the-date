@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { loadPublicPoll } from '@/lib/polls/client';
 import Head from 'next/head';
 import LogoHeader from '@/components/LogoHeader';
 
@@ -34,10 +33,9 @@ export default function SuggestPage() {
       if (!id) return;
 
       try {
-        const docRef = doc(db, 'polls', id);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          setPoll(docSnap.data());
+        const data = await loadPublicPoll(id);
+        if (data) {
+          setPoll(data);
         } else {
           setStatus('❌ Poll not found.');
         }
@@ -56,7 +54,7 @@ export default function SuggestPage() {
       return;
     }
 
-    if (!poll || !poll.editToken) {
+    if (!poll) {
       alert('Poll data not loaded yet.');
       return;
     }
@@ -66,12 +64,10 @@ export default function SuggestPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          organiserEmail: poll.organiserEmail,
           organiserName: poll.organiserFirstName || 'Someone',
           eventTitle: poll.eventTitle || 'your event',
           location: poll.location || '',
           pollId: id,
-          editToken: poll.editToken,
           message,
           senderName: name,
           senderEmail: email,

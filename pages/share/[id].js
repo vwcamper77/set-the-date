@@ -2,8 +2,9 @@
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { useEffect, useState, useMemo, useCallback } from 'react';
-import { doc, getDoc, increment, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { getStoredEvents } from '@/lib/myEvents';
 import { format, parseISO, eachDayOfInterval } from 'date-fns';
 import Head from 'next/head';
 import LogoHeader from '../../components/LogoHeader';
@@ -410,23 +411,11 @@ export default function SharePage({ initialPoll = null, initialPartner = null, s
       if (!id) return;
 
       try {
-        const pollRef = doc(db, 'polls', id);
-        const snap = await getDoc(pollRef);
-        if (!snap.exists()) return;
-
-        const existing = snap.data() || {};
-        const updates = {
-          shareStatus: 'shared',
-          shareCount: increment(1),
-          lastSharedAt: serverTimestamp(),
-          lastSharePlatform: platform,
-        };
-
-        if (!existing.firstSharedAt) {
-          updates.firstSharedAt = serverTimestamp();
-        }
-
-        await updateDoc(pollRef, updates);
+        await fetch('/api/polls/recordShare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pollId: id, platform }),
+        });
 
         logEventIfAvailable('organiser_shared_poll', {
           pollId: id,
@@ -586,7 +575,8 @@ export default function SharePage({ initialPoll = null, initialPartner = null, s
   const organiserLinkIsVenue = Boolean(partnerData?.slug);
   const organiserVenueLink = organiserLinkIsVenue ? `/p/${partnerData.slug}` : null;
 
-  const editToken = poll?.editToken || null;
+  const storedEvent = typeof window !== 'undefined' ? getStoredEvents().find((event) => event.pollId === id) : null;
+  const editToken = storedEvent?.editToken || null;
   const editPageHref =
     editPageBasePath && editToken
       ? { pathname: editPageBasePath, query: { token: editToken } }

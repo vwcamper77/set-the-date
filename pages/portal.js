@@ -278,59 +278,20 @@ export default function PortalDashboard({ forcedType } = {}) {
     const fetchPolls = async () => {
       setLoadingPolls(true);
       try {
-        if (portalType === 'venue') {
-          setProPollCount(0);
-          if (!venues.length) {
-            setPolls([]);
-            return;
-          }
-          const venueSlices = venues.slice(0, MAX_VENUE_POLL_BATCHES);
-          const pollResults = [];
-          for (const venue of venueSlices) {
-            const pollsRef = collection(db, 'polls');
-            const venuePollQuery = query(pollsRef, where('partnerSlug', '==', venue.slug), limit(5));
-            const snapshot = await getDocs(venuePollQuery);
-            snapshot.forEach((docSnapshot) => {
-              pollResults.push({
-                id: docSnapshot.id,
-                partnerName: venue.venueName,
-                ...docSnapshot.data(),
-              });
-            });
-          }
-          pollResults.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-          if (!cancelled) {
-            setPolls(pollResults.slice(0, MAX_POLLS_PER_FETCH));
-          }
-        } else {
-          const emailVariants = Array.from(
-            new Set([user.email, user.email?.toLowerCase()].filter(Boolean))
-          );
-          if (!emailVariants.length) {
-            setPolls([]);
-            return;
-          }
-          const pollsRef = collection(db, 'polls');
-          const allProPollsQuery = query(pollsRef, where('organiserEmail', 'in', emailVariants));
-          const proPollQuery = query(
-            pollsRef,
-            where('organiserEmail', 'in', emailVariants),
-            limit(MAX_POLLS_PER_FETCH)
-          );
-          const [snapshot, countSnapshot] = await Promise.all([
-            getDocs(proPollQuery),
-            getCountFromServer(allProPollsQuery),
-          ]);
-          if (!cancelled) {
-            const docs = snapshot.docs
-              .map((docSnapshot) => ({
-                id: docSnapshot.id,
-                ...docSnapshot.data(),
-              }))
-              .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-            setPolls(docs);
-            setProPollCount(countSnapshot.data().count || docs.length);
-          }
+        const token = await user.getIdToken();
+        const response = await fetch(`/api/portal/polls?type=${encodeURIComponent(portalType)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Unable to load polls');
+        const pollResults = (payload.polls || []).map((poll) => ({
+          ...poll,
+          partnerName: venues.find((venue) => venue.slug === poll.partnerSlug)?.venueName,
+        }));
+        pollResults.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        if (!cancelled) {
+          setPolls(pollResults.slice(0, MAX_POLLS_PER_FETCH));
+          setProPollCount(portalType === 'venue' ? 0 : payload.count || pollResults.length);
         }
       } catch (error) {
         console.error('portal poll load failed', error);

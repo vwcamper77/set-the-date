@@ -1204,8 +1204,9 @@ export async function getServerSideProps({ params, query }) {
 
     const votes = Array.from(dedup.values()).map(({ timestamp, ...rest }) => rest);
 
+    const { editToken, ...publicPollData } = pollData;
     const normalizedPoll = {
-      ...pollData,
+      ...publicPollData,
       id,
       createdAt: normalizeTimestamp(pollData.createdAt),
       updatedAt: normalizeTimestamp(pollData.updatedAt),

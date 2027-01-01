@@ -19,6 +19,16 @@ export default async function handler(req, res) {
     return res.status(400).json({ message: 'Missing required fields' });
   }
 
+  try {
+    const { requireOrganiserPoll } = await import('@/lib/polls/access');
+    const poll = await requireOrganiserPoll(pollId, editToken);
+    if ((poll.organiserEmail || '').trim().toLowerCase() !== String(email).trim().toLowerCase()) {
+      return res.status(403).json({ message: 'Recipient does not match this poll.' });
+    }
+  } catch (error) {
+    return res.status(error?.statusCode || 403).json({ message: error.message || 'Not authorised' });
+  }
+
   const baseUrl = 'https://plan.setthedate.app';
   const pollLink = `${baseUrl}/poll/${pollId}`;
   const sharePageLink = `${baseUrl}/share/${pollId}`;

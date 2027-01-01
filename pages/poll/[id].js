@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { db } from '@/lib/firebase';
 import { logEventIfAvailable } from '@/lib/logEventIfAvailable';
-import { doc, getDoc } from 'firebase/firestore';
+import { loadPoll, sanitizePublicPoll } from '@/lib/polls/access';
 import Head from 'next/head';
 import { format, parseISO, isValid } from 'date-fns';
 import PollVotingForm from '@/components/PollVotingForm';
@@ -58,15 +57,14 @@ const pluralise = (count, singular, pluralOverride) => {
 
 export async function getServerSideProps(context) {
   const { id } = context.params;
-  const pollRef = doc(db, 'polls', id);
-  const pollSnap = await getDoc(pollRef);
+  const loadedPoll = await loadPoll(id);
 
-  if (!pollSnap.exists()) {
+  if (!loadedPoll) {
     return { notFound: true };
   }
 
-  const rawData = pollSnap.data() || {};
-  const data = serializeFirestoreData(rawData) || {};
+  const rawData = loadedPoll;
+  const data = sanitizePublicPoll(rawData) || {};
   const { lastClosingSoonReminder, lastPostDeadlineReminder, ...safeData } = data;
 
   const poll = {
@@ -83,9 +81,9 @@ export async function getServerSideProps(context) {
   let partner = null;
   if (partnerSlug) {
     try {
-      const partnerRef = doc(db, 'partners', partnerSlug);
-      const partnerSnap = await getDoc(partnerRef);
-      if (partnerSnap.exists()) {
+      const { db: adminDb } = await import('@/lib/firebaseAdmin');
+      const partnerSnap = await adminDb.collection('partners').doc(partnerSlug).get();
+      if (partnerSnap.exists) {
         partner = serializeFirestoreData({
           ...partnerSnap.data(),
           slug: partnerSnap.id,
